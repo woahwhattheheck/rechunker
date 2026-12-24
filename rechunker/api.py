@@ -141,16 +141,16 @@ def _encode_zarr_attributes(attrs):
     return {k: encode_zarr_attr_value(v) for k, v in attrs.items()}
 
 
-def _zarr_empty(shape, store_or_group, chunks, dtype, name=None, **kwargs):
+def _zarr_full(shape, store_or_group, chunks, dtype, name=None, **kwargs):
     # wrapper that maybe creates the array within a group
     if isinstance(store_or_group, zarr.Group):
         assert name is not None
-        return store_or_group.empty(
+        return store_or_group.full(
             name, shape=shape, chunks=chunks, dtype=dtype, **kwargs
         )
     else:
         # ignore name
-        return zarr.empty(
+        return zarr.full(
             shape, chunks=chunks, dtype=dtype, store=store_or_group, **kwargs
         )
 
@@ -602,12 +602,17 @@ def _setup_array_rechunk(
     int_chunks = tuple(int(x) for x in int_chunks)
     write_chunks = tuple(int(x) for x in write_chunks)
 
-    target_array = _zarr_empty(
+    # A null fill value leaves missing Zarr chunks uninitialized.
+    fill_value = (
+        source_array.fill_value if isinstance(source_array, zarr.core.Array) else None
+    )
+    target_array = _zarr_full(
         shape,
         target_store_or_group,
         target_chunks,
         dtype,
         name=name,
+        fill_value=fill_value,
         **(target_options or {}),
     )
     try:
@@ -625,12 +630,13 @@ def _setup_array_rechunk(
                     f" (array={name})" if name else ""
                 )
             )
-        int_array = _zarr_empty(
+        int_array = _zarr_full(
             shape,
             temp_store_or_group,
             int_chunks,
             dtype,
             name=name,
+            fill_value=fill_value,
             **(temp_options or {}),
         )
 

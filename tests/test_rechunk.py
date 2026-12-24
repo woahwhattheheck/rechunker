@@ -36,6 +36,32 @@ def target_chunks(request):
     return request.param
 
 
+@pytest.mark.parametrize("as_group", [False, True])
+def test_rechunk_preserves_fill_value(tmp_path, as_group):
+    src = zarr.group().create_dataset(
+        "data", shape=(8,), chunks=(2,), dtype="i2", fill_value=-999
+    )
+    src[0] = 5
+    options = {"write_empty_chunks": False}
+    if as_group:
+        source = zarr.open_group(src.store)
+        target = api.rechunk(
+            source,
+            {"data": (4,)},
+            "1KB",
+            str(tmp_path),
+            target_options={"data": options},
+            executor="python",
+        ).execute()["data"]
+    else:
+        target = api.rechunk(
+            src, (4,), "1KB", str(tmp_path), target_options=options, executor="python"
+        ).execute()
+    assert target.fill_value == src.fill_value
+    assert target.nchunks_initialized == 1
+    np.testing.assert_array_equal(target[:], src[:])
+
+
 def test_invalid_executor():
     with pytest.raises(ValueError, match="unrecognized executor"):
         api._get_executor("unknown")
